@@ -29,7 +29,17 @@ _REPORTS: dict[str, tuple[str, str, dict[str, int] | None]] = {
     "time_in_zones_by_week": ("timeinzonesbyweek", "POST", {"heart_rate": 1, "power": 2, "speed": 3}),
     "fitness_history": ("fitnesshistory", "POST", {"heart_rate": 1, "speed": 2}),
     "fitness_summary": ("fitnesssummary", "GET", None),
+    "workout_summary": ("workoutsummary", "POST", None),
+    "nutrition": ("nutrition", "POST", None),
 }
+
+# Reports whose ``grouping`` is a closed set (value -> label); 0/unset means DEFAULT_GROUPING.
+# power_profile and fitness_history pass ``grouping`` through unchecked, as before.
+_GROUPINGS: dict[str, dict[int, str]] = {
+    "workout_summary": {1: "day", 2: "week"},
+    "nutrition": {1: "day", 2: "week", 3: "month"},
+}
+DEFAULT_GROUPING = 2
 
 _ZONE_KEY = re.compile(r"^zone(\d+)Minutes$")
 
@@ -43,6 +53,7 @@ class ReportInput(BaseModel):
     metric: str | None = None
     workout_type_ids: list[int] | None = None
     grouping: int = 0
+    group_by_sport: bool = False
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
@@ -78,6 +89,10 @@ class ReportInput(BaseModel):
             raise ValueError("start_date must be before or equal to end_date")
         if (self.end_date - self.start_date).days > MAX_RANGE_DAYS:
             raise ValueError(f"Date range too large. Maximum {MAX_RANGE_DAYS} days.")
+        allowed = _GROUPINGS.get(self.report)
+        if allowed is not None and self.grouping and self.grouping not in allowed:
+            options = ", ".join(f"{k} ({v})" for k, v in allowed.items())
+            raise ValueError(f"grouping {self.grouping} is not supported for report '{self.report}'. Valid: {options}")
         if self.grouping < 0:
             raise ValueError("grouping must be >= 0")
         if self.workout_type_ids is not None and any(i <= 0 for i in self.workout_type_ids):
@@ -105,6 +120,15 @@ def _build_body(p: ReportInput) -> dict[str, Any] | None:
         return {"workoutTypeIds": ids or [], "timeInZonesType": code}
     if p.report == "fitness_history":
         return {"group": p.grouping, "workoutTypeIds": ids or [], "peakType": code}
+    if p.report == "workout_summary":
+        body: dict[str, Any] = {"dateGrouping": p.grouping or DEFAULT_GROUPING}
+        if ids:
+            body["workoutTypeIds"] = ids
+        else:
+            body["groupByWorkoutType"] = p.group_by_sport
+        return body
+    if p.report == "nutrition":
+        return {"dateGrouping": p.grouping or DEFAULT_GROUPING}
     return None  # fitness_summary: GET, no body
 
 
@@ -164,18 +188,22 @@ async def tp_get_report(
     metric: str | None = None,
     workout_type_ids: list[int] | None = None,
     grouping: int = 0,
+    group_by_sport: bool = False,
 ) -> dict[str, Any]:
     """Get a TrainingPeaks report over a date range (max 366 days).
 
     Args:
         report: power_profile, mean_max_bests, time_in_zones, time_in_zones_by_week,
-            fitness_history or fitness_summary.
+            fitness_history, fitness_summary, workout_summary or nutrition.
         start_date: Start date (YYYY-MM-DD).
         end_date: End date (YYYY-MM-DD).
         metric: Required for mean_max_bests (heart_rate/power/speed/pace),
             time_in_zones* (heart_rate/power/speed) and fitness_history (heart_rate/speed).
         workout_type_ids: Optional workout type IDs (see tp_get_workout_types).
-        grouping: Date grouping for power_profile / fitness_history (default 0).
+        grouping: Date grouping for power_profile / fitness_history (default 0);
+            workout_summary: 1 day / 2 week; nutrition: 1 day / 2 week / 3 month (default 2).
+        group_by_sport: workout_summary only — one row per sport (ignored when
+            workout_type_ids is given).
 
     Returns:
         Dict with report, start_date, end_date, metric (if given) and data.
@@ -188,6 +216,7 @@ async def tp_get_report(
             metric=metric,
             workout_type_ids=workout_type_ids,
             grouping=grouping,
+            group_by_sport=group_by_sport,
         )
     except (ValidationError, ValueError) as e:
         msg = format_validation_error(e) if isinstance(e, ValidationError) else str(e)

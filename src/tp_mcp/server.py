@@ -72,6 +72,7 @@ from tp_mcp.tools import (
     tp_get_libraries,
     tp_get_library_item,
     tp_get_library_items,
+    tp_get_metric_insights,
     tp_get_metrics,
     tp_get_next_event,
     tp_get_note,
@@ -716,8 +717,12 @@ TOOLS = [
             "(best efforts per duration; metric heart_rate/power/speed/pace required; empty rows dropped), "
             "time_in_zones and time_in_zones_by_week (metric heart_rate/power/speed required; zones_minutes lists "
             "minutes per zone with trailing empty zones dropped), fitness_history (weekly totals and peaks; metric "
-            "heart_rate/speed required), fitness_summary (planned vs actual summary). workout_type_ids filters by "
-            "sport (see tp_get_workout_types); grouping applies to power_profile and fitness_history."
+            "heart_rate/speed required), fitness_summary (planned vs actual summary), workout_summary (planned vs "
+            "actual totals per period: distance, time, TSS, IF, calories; grouping 1 day / 2 week, default 2; "
+            "group_by_sport=true gives one row per sport, ignored when workout_type_ids is given), nutrition (daily/"
+            "weekly/monthly calories and macros; grouping 1 day / 2 week / 3 month, default 2). workout_type_ids "
+            "filters by sport (see tp_get_workout_types); grouping applies to power_profile, fitness_history, "
+            "workout_summary and nutrition; metric is not used by workout_summary and nutrition."
         ),
         input_schema={
             "type": "object",
@@ -727,6 +732,7 @@ TOOLS = [
                     "enum": [
                         "power_profile", "mean_max_bests", "time_in_zones",
                         "time_in_zones_by_week", "fitness_history", "fitness_summary",
+                        "workout_summary", "nutrition",
                     ],
                 },
                 "start_date": {"type": "string", "description": "YYYY-MM-DD"},
@@ -734,6 +740,7 @@ TOOLS = [
                 "metric": {"type": "string", "enum": ["heart_rate", "power", "speed", "pace"]},
                 "workout_type_ids": {"type": "array", "items": {"type": "integer"}},
                 "grouping": {"type": "integer", "default": 0},
+                "group_by_sport": {"type": "boolean", "default": False},
             },
             "required": ["report", "start_date", "end_date"],
         },
@@ -966,6 +973,22 @@ TOOLS = [
     Tool(
         name="tp_get_nutrition",
         description="Get nutrition data for a date range.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+                "end_date": {"type": "string", "description": "YYYY-MM-DD"},
+            },
+            "required": ["start_date", "end_date"],
+        },
+    ),
+    Tool(
+        name="tp_get_metric_insights",
+        description=(
+            "Get health-metric insights for a date range (max 366 days) from the Peaksware health-metrics service, "
+            "returned as the service sends them: insights (list), preferences (insight source preferences) and "
+            "has_data (true when there is at least one insight). Empty for an athlete without such data."
+        ),
         input_schema={
             "type": "object",
             "properties": {
@@ -2356,7 +2379,7 @@ async def _h_get_report(args):
     return await tp_get_report(
         report=args["report"], start_date=args["start_date"], end_date=args["end_date"],
         metric=args.get("metric"), workout_type_ids=args.get("workout_type_ids"),
-        grouping=args.get("grouping", 0),
+        grouping=args.get("grouping", 0), group_by_sport=args.get("group_by_sport", False),
     )
 
 @_handler("tp_get_weekly_summary")
@@ -2429,6 +2452,10 @@ async def _h_log_metrics(args):
 @_handler("tp_get_metrics")
 async def _h_get_metrics(args):
     return await tp_get_metrics(start_date=args["start_date"], end_date=args["end_date"])
+
+@_handler("tp_get_metric_insights")
+async def _h_get_metric_insights(args):
+    return await tp_get_metric_insights(start_date=args["start_date"], end_date=args["end_date"])
 
 @_handler("tp_get_nutrition")
 async def _h_get_nutrition(args):

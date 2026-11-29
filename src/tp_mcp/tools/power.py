@@ -126,10 +126,13 @@ async def tp_get_power_curve(workout_id: str, detail: str = "summary") -> dict[s
     if not grid_rows:
         return {"workout_id": wid, "detail": detail, "rows": [], "row_count": 0, "has_data": False}
 
-    chart_ok = isinstance(chart, dict)
+    # A chart whose body is not an object, or whose ``data`` is not a list, is
+    # corrupt (chart_unavailable). An empty ``data`` list is a real answer — a
+    # short workout with no points — and is not flagged.
+    chart_ok = isinstance(chart, dict) and isinstance(chart.get("data"), list)
     chart_by_time: dict[Any, Any] = {}
-    if chart_ok:
-        for point in dict_rows(chart.get("data")):
+    if isinstance(chart, dict) and chart_ok:
+        for point in dict_rows(chart["data"]):
             at = _num(point.get("time"))
             if at is not None:
                 chart_by_time[at] = _num(point.get("CurrentWorkout"))

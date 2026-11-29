@@ -149,6 +149,7 @@ class TestListTools:
             "tp_get_workout_category",
             "tp_get_workout_map",
             "tp_get_report",
+            "tp_get_metric_insights",
         }
         assert insight_tools.issubset(names)
         assert len(names) == len(core_tools) + len(v2_tools) + len(insight_tools)

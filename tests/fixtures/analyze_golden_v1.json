@@ -1,0 +1,511 @@
+{
+ "coarse": {
+  "calls": [
+   [
+    "summary",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "startOffsetSeconds": 0,
+     "stopOffsetSeconds": 900,
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "startOffsetSeconds": 900,
+     "stopOffsetSeconds": 1000,
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "laps",
+    {
+     "workoutId": 3553733903
+    }
+   ]
+  ],
+  "result": {
+   "dataChannels": [
+    {
+     "average": 200.0,
+     "identifier": "Power",
+     "max": 800.0,
+     "min": 0.0,
+     "name": "Power",
+     "unit": "watts",
+     "zones": [
+      {
+       "label": "1",
+       "max": 150,
+       "min": 0
+      },
+      {
+       "label": "2",
+       "max": 200,
+       "min": 151
+      }
+     ]
+    },
+    {
+     "average": 145.0,
+     "identifier": "HeartRate",
+     "max": 185.0,
+     "min": 80.0,
+     "name": "Heart Rate",
+     "unit": "bpm"
+    }
+   ],
+   "lapColumns": [
+    {
+     "friendlyName": "Name",
+     "identifier": "Name",
+     "type": "string"
+    },
+    {
+     "friendlyName": "Avg power",
+     "identifier": "AveragePower",
+     "type": "number",
+     "unit": "W"
+    }
+   ],
+   "lapData": [
+    {
+     "AveragePower": 210,
+     "Intensity": "Active",
+     "LapTrigger": "Distance",
+     "Name": "Lap 1",
+     "TotalElapsedTime": 1200,
+     "WorkoutStepIndex": 0,
+     "id": 0
+    },
+    {
+     "AveragePower": 190,
+     "Name": "Lap 2",
+     "TotalElapsedTime": 600,
+     "id": 1
+    }
+   ],
+   "lap_detection": {
+    "powerIntervalsDetected": false
+   },
+   "lap_sources": {
+    "Device": 2
+   },
+   "startTimestamp": "2025-01-08T12:00:00",
+   "stopTimestamp": "2025-01-08T13:00:00",
+   "time_series_points": 1001,
+   "totals": {
+    "Distance": {
+     "unit": "km",
+     "value": 40.5
+    },
+    "Elapsed time": {
+     "unit": "h:m:s",
+     "value": 3600
+    },
+    "NP": {
+     "unit": "W",
+     "value": 220
+    },
+    "TSS": {
+     "unit": null,
+     "value": 75.2
+    }
+   },
+   "workoutId": 3553733903
+  },
+  "sha256": "96676ec77309008601d9437226cd06d7cb25c64433d1f361d9a81d4792a48c81"
+ },
+ "no_charts_laps": {
+  "calls": [
+   [
+    "summary",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "laps",
+    {
+     "workoutId": 3553733903
+    }
+   ]
+  ],
+  "result": {
+   "dataChannels": [],
+   "lapColumns": [],
+   "lapData": [],
+   "startTimestamp": "2025-01-08T12:00:00",
+   "stopTimestamp": "2025-01-08T13:00:00",
+   "time_series_points": 0,
+   "totals": {
+    "Distance": {
+     "unit": "km",
+     "value": 40.5
+    },
+    "Elapsed time": {
+     "unit": "h:m:s",
+     "value": 3600
+    },
+    "NP": {
+     "unit": "W",
+     "value": 220
+    },
+    "TSS": {
+     "unit": null,
+     "value": 75.2
+    }
+   },
+   "workoutId": 3553733903
+  },
+  "sha256": "b564da2b049ab8f96bc3a856ea33bba0d67179d8186d87228744e9e5a80f6dce"
+ },
+ "summary_empty_data": {
+  "calls": [
+   [
+    "summary",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "laps",
+    {
+     "workoutId": 3553733903
+    }
+   ]
+  ],
+  "result": {
+   "dataChannels": [
+    {
+     "average": 200.0,
+     "identifier": "Power",
+     "max": 800.0,
+     "min": 0.0,
+     "name": "Power",
+     "unit": "watts",
+     "zones": [
+      {
+       "label": "1",
+       "max": 150,
+       "min": 0
+      },
+      {
+       "label": "2",
+       "max": 200,
+       "min": 151
+      }
+     ]
+    },
+    {
+     "average": 145.0,
+     "identifier": "HeartRate",
+     "max": 185.0,
+     "min": 80.0,
+     "name": "Heart Rate",
+     "unit": "bpm"
+    }
+   ],
+   "lapColumns": [
+    {
+     "friendlyName": "Name",
+     "identifier": "Name",
+     "type": "string"
+    },
+    {
+     "friendlyName": "Avg power",
+     "identifier": "AveragePower",
+     "type": "number",
+     "unit": "W"
+    }
+   ],
+   "lapData": [
+    {
+     "AveragePower": 210,
+     "Intensity": "Active",
+     "LapTrigger": "Distance",
+     "Name": "Lap 1",
+     "TotalElapsedTime": 1200,
+     "WorkoutStepIndex": 0,
+     "id": 0
+    },
+    {
+     "AveragePower": 190,
+     "Name": "Lap 2",
+     "TotalElapsedTime": 600,
+     "id": 1
+    }
+   ],
+   "lap_detection": {
+    "powerIntervalsDetected": false
+   },
+   "lap_sources": {
+    "Device": 2
+   },
+   "startTimestamp": null,
+   "stopTimestamp": null,
+   "time_series_points": 3,
+   "totals": {},
+   "workoutId": 3553733903
+  },
+  "sha256": "c017b0af1750ea3d98d3a18bb0d8e625b01aeb462d5c368d18d4de4429aef68f"
+ },
+ "valid": {
+  "calls": [
+   [
+    "summary",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "laps",
+    {
+     "workoutId": 3553733903
+    }
+   ]
+  ],
+  "result": {
+   "dataChannels": [
+    {
+     "average": 200.0,
+     "identifier": "Power",
+     "max": 800.0,
+     "min": 0.0,
+     "name": "Power",
+     "unit": "watts",
+     "zones": [
+      {
+       "label": "1",
+       "max": 150,
+       "min": 0
+      },
+      {
+       "label": "2",
+       "max": 200,
+       "min": 151
+      }
+     ]
+    },
+    {
+     "average": 145.0,
+     "identifier": "HeartRate",
+     "max": 185.0,
+     "min": 80.0,
+     "name": "Heart Rate",
+     "unit": "bpm"
+    }
+   ],
+   "lapColumns": [
+    {
+     "friendlyName": "Name",
+     "identifier": "Name",
+     "type": "string"
+    },
+    {
+     "friendlyName": "Avg power",
+     "identifier": "AveragePower",
+     "type": "number",
+     "unit": "W"
+    }
+   ],
+   "lapData": [
+    {
+     "AveragePower": 210,
+     "Intensity": "Active",
+     "LapTrigger": "Distance",
+     "Name": "Lap 1",
+     "TotalElapsedTime": 1200,
+     "WorkoutStepIndex": 0,
+     "id": 0
+    },
+    {
+     "AveragePower": 190,
+     "Name": "Lap 2",
+     "TotalElapsedTime": 600,
+     "id": 1
+    }
+   ],
+   "lap_detection": {
+    "powerIntervalsDetected": false
+   },
+   "lap_sources": {
+    "Device": 2
+   },
+   "startTimestamp": "2025-01-08T12:00:00",
+   "stopTimestamp": "2025-01-08T13:00:00",
+   "time_series_points": 3,
+   "totals": {
+    "Distance": {
+     "unit": "km",
+     "value": 40.5
+    },
+    "Elapsed time": {
+     "unit": "h:m:s",
+     "value": 3600
+    },
+    "NP": {
+     "unit": "W",
+     "value": 220
+    },
+    "TSS": {
+     "unit": null,
+     "value": 75.2
+    }
+   },
+   "workoutId": 3553733903
+  },
+  "sha256": "cbac66e838ee65f090bcce92983384998d2ea6c16505dee357382c193a2d01b8"
+ },
+ "window_fail": {
+  "calls": [
+   [
+    "summary",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "charts",
+    {
+     "startOffsetSeconds": 0,
+     "stopOffsetSeconds": 900,
+     "workoutId": 3553733903
+    }
+   ],
+   [
+    "laps",
+    {
+     "workoutId": 3553733903
+    }
+   ]
+  ],
+  "result": {
+   "dataChannels": [
+    {
+     "average": 200.0,
+     "identifier": "Power",
+     "max": 800.0,
+     "min": 0.0,
+     "name": "Power",
+     "unit": "watts",
+     "zones": [
+      {
+       "label": "1",
+       "max": 150,
+       "min": 0
+      },
+      {
+       "label": "2",
+       "max": 200,
+       "min": 151
+      }
+     ]
+    },
+    {
+     "average": 145.0,
+     "identifier": "HeartRate",
+     "max": 185.0,
+     "min": 80.0,
+     "name": "Heart Rate",
+     "unit": "bpm"
+    }
+   ],
+   "lapColumns": [
+    {
+     "friendlyName": "Name",
+     "identifier": "Name",
+     "type": "string"
+    },
+    {
+     "friendlyName": "Avg power",
+     "identifier": "AveragePower",
+     "type": "number",
+     "unit": "W"
+    }
+   ],
+   "lapData": [
+    {
+     "AveragePower": 210,
+     "Intensity": "Active",
+     "LapTrigger": "Distance",
+     "Name": "Lap 1",
+     "TotalElapsedTime": 1200,
+     "WorkoutStepIndex": 0,
+     "id": 0
+    },
+    {
+     "AveragePower": 190,
+     "Name": "Lap 2",
+     "TotalElapsedTime": 600,
+     "id": 1
+    }
+   ],
+   "lap_detection": {
+    "powerIntervalsDetected": false
+   },
+   "lap_sources": {
+    "Device": 2
+   },
+   "startTimestamp": "2025-01-08T12:00:00",
+   "stopTimestamp": "2025-01-08T13:00:00",
+   "time_series_points": 11,
+   "totals": {
+    "Distance": {
+     "unit": "km",
+     "value": 40.5
+    },
+    "Elapsed time": {
+     "unit": "h:m:s",
+     "value": 3600
+    },
+    "NP": {
+     "unit": "W",
+     "value": 220
+    },
+    "TSS": {
+     "unit": null,
+     "value": 75.2
+    }
+   },
+   "workoutId": 3553733903
+  },
+  "sha256": "7a896c35d4ca769eb43b47c921ed06d4c1ff4357775a5537ad6990649e6dd8ae"
+ }
+}

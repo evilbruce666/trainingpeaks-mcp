@@ -30,6 +30,7 @@ file — legitimately lack per-second/lap data while still having totals).
 
 import json
 import logging
+import math
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -38,7 +39,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from tp_mcp.client import TPClient, parse_workout_analysis
+from tp_mcp.client import AnalysisChannel, TPClient, parse_workout_analysis
 from tp_mcp.tools._validation import WorkoutIdInput, format_validation_error
 
 logger = logging.getLogger("tp-mcp")
@@ -188,11 +189,14 @@ def _stitch_windows(windows: list[list[dict[str, Any]]]) -> list[dict[str, Any]]
     top: float | None = None
     for rows in windows:
         for row in rows:
-            t = row.get("time")
+            raw_t = row.get("time")
+            # a corrupt timestamp cannot be deduped — keep the row
+            t: float | None = raw_t if _finite(raw_t) else None
             if last_time is not None and t is not None and t <= last_time:
                 continue
-            d = row.get("Distance")
-            if isinstance(d, (int, float)) and not isinstance(d, bool):
+            raw_d = row.get("Distance")
+            d: float | None = raw_d if _finite(raw_d) else None
+            if d is not None:
                 if top is not None and d < top:
                     row = {**row, "Distance": top}
                 else:
@@ -215,15 +219,19 @@ async def _refetch_full_resolution(
     are already fine-grained, the span is trivial, the workout is too long,
     or any window request fails (never worse than the downsample).
     """
-    times: list[float] = [r["time"] for r in rows if r.get("time") is not None]
+    times: list[float] = [r["time"] for r in rows if _finite(r.get("time"))]
     if len(times) < 2:
         return rows
     span = times[-1] - times[0]
     if span < _CHARTS_MIN_SPAN_FOR_REFETCH:
         return rows
-    if span / (len(times) - 1) <= _CHARTS_COARSE_DT:
+    try:
+        if span / (len(times) - 1) <= _CHARTS_COARSE_DT:
+            return rows
+        too_long = span / _CHARTS_WINDOW_SECONDS > _CHARTS_MAX_WINDOWS
+    except OverflowError:  # int span beyond float range: not a real workout
         return rows
-    if span / _CHARTS_WINDOW_SECONDS > _CHARTS_MAX_WINDOWS:
+    if too_long:
         logger.warning(
             "workout %s: span %ss too long for windowed refetch; keeping downsample",
             workout_id,
@@ -263,8 +271,11 @@ async def _refetch_full_resolution(
             )
             return rows
         try:
-            window_rows = (response.json() or {}).get("data") or []
+            window_body = response.json()
         except Exception:
+            window_body = None
+        window_data = window_body.get("data") if isinstance(window_body, dict) else None
+        if not isinstance(window_body, dict) or not (window_data is None or isinstance(window_data, list)):
             logger.warning(
                 "workout %s: charts window %s-%ss returned bad JSON; keeping downsample",
                 workout_id,
@@ -272,8 +283,18 @@ async def _refetch_full_resolution(
                 window_stop,
             )
             return rows
-        windows.append(window_rows)
+        windows.append(dict_rows(window_data))
     return _stitch_windows(windows)
+
+
+def _finite(value: Any) -> bool:
+    """True for a real, finite JSON number (bool, inf, NaN and non-numbers are not)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an int too large for a float
+        return False
 
 
 def _stop_timestamp(start_iso: str | None, elapsed_seconds: Any) -> str | None:
@@ -281,13 +302,13 @@ def _stop_timestamp(start_iso: str | None, elapsed_seconds: Any) -> str | None:
     from ``TotalElapsedTime`` (wall-clock elapsed, includes any pauses), to
     keep feeding the same start/stop pair the rest of the codebase expects
     (multisport-day ordering, gap detection, local-time display)."""
-    if not start_iso or not isinstance(elapsed_seconds, (int, float)):
+    if not start_iso or not isinstance(start_iso, str) or not isinstance(elapsed_seconds, (int, float)):
         return None
     try:
         start_dt = datetime.fromisoformat(start_iso)
-    except ValueError:
+        return (start_dt + timedelta(seconds=float(elapsed_seconds))).isoformat()
+    except (ValueError, OverflowError):  # unparsable start, or inf / NaN / absurdly large elapsed
         return None
-    return (start_dt + timedelta(seconds=float(elapsed_seconds))).isoformat()
 
 
 def dict_rows(value: Any) -> list[dict[str, Any]]:
@@ -298,6 +319,30 @@ def dict_rows(value: Any) -> list[dict[str, Any]]:
     not raise out of the tool (review 2026-11-29: four separate ``x or []`` loops
     each broke on a non-list)."""
     return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+
+def _bad_summary() -> dict[str, Any]:
+    return {"isError": True, "error_code": "API_ERROR", "message": "Unexpected workout summary response."}
+
+
+def _clean_channel(channel: dict[str, Any]) -> dict[str, Any]:
+    """Null the fields of a chart channel that the model would reject (wrong type).
+
+    A valid channel is returned untouched; a corrupt optional field reads as
+    absent instead of failing the whole analysis."""
+    try:
+        AnalysisChannel.model_validate(channel)
+        return channel
+    except ValidationError:
+        pass
+    cleaned: dict[str, Any] = {}
+    for key, value in channel.items():
+        try:
+            AnalysisChannel.model_validate({key: value})
+            cleaned[key] = value
+        except ValidationError:
+            cleaned[key] = None
+    return cleaned
 
 
 def validation_error(exc: Exception) -> dict[str, Any]:
@@ -400,6 +445,13 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
             summary, err = await _post_analysis(http_client, _SUMMARY_PATH, headers, wid)
             if err:
                 return err
+            # An empty summary (null, {}, [] or no "data") was always a success with empty
+            # totals — a consumer may rely on that, so it stays. Only a body of the
+            # WRONG type (which used to raise) is an error.
+            if not summary:
+                summary = {}
+            if not isinstance(summary, dict) or not isinstance(summary.get("data") or {}, dict):
+                return _bad_summary()
 
             charts, charts_err = await _post_analysis(http_client, _CHARTS_PATH, headers, wid)
             if charts_err:
@@ -408,8 +460,10 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
                     charts = None
                 else:
                     return charts_err
+            # charts and laps are optional: a body that is not an object reads as absent
+            charts = charts if isinstance(charts, dict) else None
 
-            charts_rows = (charts or {}).get("data") or []
+            charts_rows = dict_rows((charts or {}).get("data"))
             if charts_rows:
                 charts_rows = await _refetch_full_resolution(
                     http_client, headers, wid, charts_rows
@@ -422,44 +476,52 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
                     laps = None
                 else:
                     return laps_err
+            laps = laps if isinstance(laps, dict) else None
 
-    summary_data = (summary or {}).get("data") or {}
+    summary_data = summary.get("data") or {}
     # Key totals by ``friendlyName`` (e.g. "NP", "Distance") rather than the v2
     # identifier (e.g. "NormalizedPower", "TotalDistance") to preserve the same
     # total names the old v1 endpoint returned; fall back to the identifier when
     # a channel has no friendlyName.
     totals = [
-        {"name": meta.get("friendlyName") or name, "value": meta.get("value"), "unit": meta.get("unit")}
+        {
+            "name": meta.get("friendlyName") or name,
+            "value": meta.get("value"),
+            "unit": meta.get("unit"),
+        }
         for name, meta in summary_data.items()
         if isinstance(meta, dict)
     ]
-    start_ts = (summary or {}).get("startTimestamp")
-    elapsed = (summary_data.get("TotalElapsedTime") or {}).get("value")
+    start_ts = summary.get("startTimestamp")
+    elapsed_meta = summary_data.get("TotalElapsedTime")
+    elapsed = elapsed_meta.get("value") if isinstance(elapsed_meta, dict) else None
     stop_ts = _stop_timestamp(start_ts, elapsed)
 
-    charts_metadata = (charts or {}).get("metadata") or {}
+    charts_metadata = (charts or {}).get("metadata")
     data_elements = [
-        {
-            "identifier": ident,
-            "name": meta.get("friendlyName"),
-            "unit": meta.get("unit"),
-            "min": meta.get("minimum"),
-            "max": meta.get("maximum"),
-            "average": meta.get("average"),
-            "zones": meta.get("zones"),
-        }
-        for ident, meta in charts_metadata.items()
+        _clean_channel(
+            {
+                "identifier": ident,
+                "name": meta.get("friendlyName"),
+                "unit": meta.get("unit"),
+                "min": meta.get("minimum"),
+                "max": meta.get("maximum"),
+                "average": meta.get("average"),
+                "zones": meta.get("zones"),
+            }
+        )
+        for ident, meta in (charts_metadata.items() if isinstance(charts_metadata, dict) else ())
         if isinstance(meta, dict)
     ]
     time_series = charts_rows if charts else []
 
-    lap_column_meta = (laps or {}).get("columnMetadata") or {}
+    lap_column_meta = (laps or {}).get("columnMetadata")
     lap_columns = [
         {"identifier": ident, **meta}
-        for ident, meta in lap_column_meta.items()
+        for ident, meta in (lap_column_meta.items() if isinstance(lap_column_meta, dict) else ())
         if isinstance(meta, dict)
     ]
-    lap_data = (laps or {}).get("data") or []
+    lap_data = dict_rows((laps or {}).get("data"))
     lap_sources = (laps or {}).get("lapSources")
     lap_detection = (laps or {}).get("lapDetectionState")
 

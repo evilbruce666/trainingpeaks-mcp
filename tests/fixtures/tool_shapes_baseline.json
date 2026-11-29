@@ -1,6 +1,6 @@
 {
   "mcp_sdk_version": "1.26.0",
-  "tool_count": 90,
+  "tool_count": 91,
   "tools": {
     "tp_add_athletes_to_group": {
       "skipped": "scratch group could not be created"
@@ -587,6 +587,9 @@
         ],
         "library_id": "int"
       }
+    },
+    "tp_get_metric_insights": {
+      "skipped": "added after the baseline capture; not yet captured against the live API - re-run scripts/capture_tool_shapes.py (it has no case for this tool yet)"
     },
     "tp_get_metrics": {
       "shape": {

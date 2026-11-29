@@ -196,9 +196,25 @@ class TestMalformedNestedShapes:
             r = await tp_get_power_curve("9")
         assert r["rows"] == [] and r["has_data"] is False
 
-    @pytest.mark.parametrize("bad", [5, True, "x", [1, 2], [{"time": [1], "CurrentWorkout": 9}]])
-    async def test_chart_of_wrong_shape_does_not_break_the_optional_part(self, bad):
+    @pytest.mark.parametrize("bad", [5, True, "x", None, {"a": 1}])
+    async def test_chart_data_not_a_list_is_flagged_unavailable(self, bad):
         with analysis_http([(200, _grid([1, 5])), (200, {"data": bad})]):
             r = await tp_get_power_curve("9")
         assert [x["seconds"] for x in r["rows"]] == [1, 5]
         assert all(x["this_workout_w"] is None for x in r["rows"])
+        assert r["chart_unavailable"] is True
+
+    @pytest.mark.parametrize("body", [{}, {"meta": 1}, [], [1], 5, "x", True])
+    async def test_chart_without_data_or_not_an_object_is_flagged_unavailable(self, body):
+        with analysis_http([(200, _grid([1, 5])), (200, body)]):
+            r = await tp_get_power_curve("9")
+        assert r["chart_unavailable"] is True
+        assert all(x["this_workout_w"] is None for x in r["rows"])
+
+    @pytest.mark.parametrize("data", [[], [1, 2], [{"time": [1], "CurrentWorkout": 9}], [None, "x"]])
+    async def test_chart_data_list_is_not_flagged_even_when_empty_or_junk(self, data):
+        with analysis_http([(200, _grid([1, 5])), (200, {"data": data})]):
+            r = await tp_get_power_curve("9")
+        assert [x["seconds"] for x in r["rows"]] == [1, 5]
+        assert all(x["this_workout_w"] is None for x in r["rows"])
+        assert "chart_unavailable" not in r

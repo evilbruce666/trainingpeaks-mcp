@@ -88,6 +88,85 @@ class TestRequests:
         assert r["data"] == data and "metric" not in r
 
 
+class TestWorkoutSummaryAndNutrition:
+    async def test_workout_summary_defaults_to_weekly_ungrouped(self):
+        data = {"dateIndices": ["2026-01-05T00:00:00"], "data": [{"workoutTypeId": 2, "distanceActual": 1.5}]}
+        r, inst = await _run(ok(data), report="workout_summary")
+        inst.post.assert_awaited_once_with(
+            f"{BASE}/workoutsummary/{S}/{E}", json={"dateGrouping": 2, "groupByWorkoutType": False}
+        )
+        assert r == {"report": "workout_summary", "start_date": S, "end_date": E, "data": data}  # as received
+
+    @pytest.mark.parametrize("grouping,expected", [(0, 2), (1, 1), (2, 2)])
+    async def test_workout_summary_grouping(self, grouping, expected):
+        _, inst = await _run(ok({}), report="workout_summary", grouping=grouping)
+        assert inst.post.call_args.kwargs["json"]["dateGrouping"] == expected
+
+    async def test_workout_summary_group_by_sport(self):
+        _, inst = await _run(ok({}), report="workout_summary", group_by_sport=True, grouping=1)
+        assert inst.post.call_args.kwargs["json"] == {"dateGrouping": 1, "groupByWorkoutType": True}
+
+    @pytest.mark.parametrize("by_sport", [False, True])
+    async def test_workout_summary_type_ids_replace_group_flag(self, by_sport):
+        _, inst = await _run(ok({}), report="workout_summary", workout_type_ids=[2, 3], group_by_sport=by_sport)
+        assert inst.post.call_args.kwargs["json"] == {"dateGrouping": 2, "workoutTypeIds": [2, 3]}
+
+    async def test_workout_summary_empty_type_ids_use_group_flag(self):
+        _, inst = await _run(ok({}), report="workout_summary", workout_type_ids=[], group_by_sport=True)
+        assert inst.post.call_args.kwargs["json"] == {"dateGrouping": 2, "groupByWorkoutType": True}
+
+    async def test_nutrition_default_and_passthrough(self):
+        rows = [{"nutritionDate": "2026-01-05T00:00:00", "groupedBy": 2, "caloriesConsumed": 2000.0}]
+        r, inst = await _run(ok(rows), report="nutrition")
+        inst.post.assert_awaited_once_with(f"{BASE}/nutrition/{S}/{E}", json={"dateGrouping": 2})
+        assert r["data"] == rows and "metric" not in r
+
+    @pytest.mark.parametrize("grouping", [1, 2, 3])
+    async def test_nutrition_grouping(self, grouping):
+        _, inst = await _run(ok([]), report="nutrition", grouping=grouping, workout_type_ids=[2], group_by_sport=True)
+        assert inst.post.call_args.kwargs["json"] == {"dateGrouping": grouping}  # sport args are ignored
+
+    @pytest.mark.parametrize(
+        "report,grouping,listed",
+        [("workout_summary", 3, "1 (day), 2 (week)"), ("workout_summary", 7, "1 (day), 2 (week)"),
+         ("nutrition", 4, "1 (day), 2 (week), 3 (month)")],
+    )
+    async def test_invalid_grouping_lists_valid(self, report, grouping, listed):
+        r = await tp_get_report(report, S, E, grouping=grouping)
+        assert r["error_code"] == "VALIDATION_ERROR" and listed in r["message"]
+
+    @pytest.mark.parametrize("report", ["workout_summary", "nutrition"])
+    async def test_negative_grouping_lists_valid(self, report):
+        r = await tp_get_report(report, S, E, grouping=-1)
+        assert r["error_code"] == "VALIDATION_ERROR" and "1 (day), 2 (week)" in r["message"]
+
+    async def test_group_by_sport_reaches_the_request_through_the_server(self):
+        import json
+
+        from tp_mcp.server import call_tool
+
+        with patch("tp_mcp.tools.reports.TPClient") as mock_client:
+            inst = AsyncMock()
+            inst.ensure_athlete_id = AsyncMock(return_value=42)
+            inst.post = AsyncMock(return_value=ok({"dateIndices": [], "data": []}))
+            mock_client.return_value.__aenter__.return_value = inst
+            out = json.loads((await call_tool("tp_get_report", {
+                "report": "workout_summary", "start_date": S, "end_date": E, "group_by_sport": True}))[0].text)
+        assert inst.post.call_args.kwargs["json"] == {"dateGrouping": 2, "groupByWorkoutType": True}
+        assert out["data"] == {"dateIndices": [], "data": []}
+
+    async def test_metric_not_needed(self):
+        for report in ("workout_summary", "nutrition"):
+            r, _ = await _run(ok([]), report=report)
+            assert "isError" not in r
+
+    async def test_other_reports_keep_their_grouping_semantics(self):
+        _, inst = await _run(ok({}), report="power_profile", grouping=3)
+        assert inst.post.call_args.kwargs["json"]["dateGrouping"] == 3
+        _, inst = await _run(ok({}), report="fitness_history", metric="speed", grouping=0)
+        assert inst.post.call_args.kwargs["json"]["group"] == 0
+
+
 class TestTimeInZonesFold:
     async def test_folds_and_strips_trailing_zeros(self):
         data = {"startDate": S, "endDate": E, **{f"zone{i}Minutes": 0 for i in range(1, 11)}}
@@ -200,3 +279,15 @@ class TestServerDispatch:
         for name, args in cases:
             out = json.loads((await call_tool(name, args))[0].text)
             assert out["error_code"] == "VALIDATION_ERROR", name
+
+    async def test_report_schema_advertises_new_reports_and_group_by_sport(self):
+        from tp_mcp.server import call_tool, list_tools
+
+        schema = next(t for t in await list_tools() if t.name == "tp_get_report").input_schema
+        assert {"workout_summary", "nutrition"} <= set(schema["properties"]["report"]["enum"])
+        assert schema["properties"]["group_by_sport"] == {"type": "boolean", "default": False}
+        import json
+
+        out = json.loads((await call_tool("tp_get_report", {
+            "report": "nutrition", "start_date": S, "end_date": E, "grouping": 9}))[0].text)
+        assert out["error_code"] == "VALIDATION_ERROR"

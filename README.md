@@ -57,7 +57,7 @@ Ask your AI assistant things like:
 | `tp_get_workout_time_in_zones` | Time in each heart-rate / power / speed / pace zone for one workout |
 | `tp_get_workout_category` | TrainingPeaks training category of a workout (primary / secondary) |
 | `tp_get_workout_map` | GPS track of a workout (thinned to `max_points`) with bounds |
-| `tp_get_report` | Reports over a date range (max 366 days): power profile, mean-max bests, time in zones (total / by week), fitness history, fitness summary |
+| `tp_get_report` | Reports over a date range (max 366 days): power profile, mean-max bests, time in zones (total / by week), fitness history, fitness summary, workout summary (day/week, optionally per sport), nutrition (day/week/month) |
 | `tp_get_workout_prs` | PRs set during a specific session |
 | `tp_get_fitness` | CTL, ATL, and TSB trend (fitness, fatigue, form) |
 | `tp_get_weekly_summary` | Combined workouts + fitness for a week with totals |
@@ -95,6 +95,7 @@ honoured exactly. They update a **threshold** (FTP / LTHR / threshold pace).
 | `tp_log_metrics` | Log weight, HRV, sleep, steps, SpO2, pulse, RMR, injury |
 | `tp_get_metrics` | Get health metrics for a date range |
 | `tp_get_nutrition` | Get nutrition data for a date range |
+| `tp_get_metric_insights` | Health-metric insights for a date range (max 366 days), as the health-metrics service returns them |
 
 ### Equipment
 | Tool | Description |
