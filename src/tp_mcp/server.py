@@ -80,7 +80,10 @@ from tp_mcp.tools import (
     tp_get_own_exercises,
     tp_get_peaks,
     tp_get_pool_length_settings,
+    tp_get_power_curve,
+    tp_get_power_model,
     tp_get_profile,
+    tp_get_report,
     tp_get_strength_library_item,
     tp_get_strength_library_items,
     tp_get_strength_summary,
@@ -90,9 +93,12 @@ from tp_mcp.tools import (
     tp_get_training_plan_workouts,
     tp_get_weekly_summary,
     tp_get_workout,
+    tp_get_workout_category,
     tp_get_workout_comments,
+    tp_get_workout_map,
     tp_get_workout_note,
     tp_get_workout_prs,
+    tp_get_workout_time_in_zones,
     tp_get_workout_types,
     tp_get_workouts,
     tp_get_zone_methods,
@@ -608,6 +614,83 @@ TOOLS = [
             "required": ["workout_id"],
         },
     ),
+    Tool(
+        name="tp_get_power_model",
+        description=(
+            "Get the modeled power parameters for one completed workout: mFTP (modeled FTP, W), FRC (kJ), Pmax (W) "
+            "and time to exhaustion (s). The model is computed over the 90 days ending on the workout's date; for "
+            "runs it is built from running power. When there is not enough power data has_data is false, the values "
+            "are null and no_data_reason / no_data_category explain why."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"workout_id": {"type": "string"}},
+            "required": ["workout_id"],
+        },
+    ),
+    Tool(
+        name="tp_get_power_curve",
+        description=(
+            "Get a workout's power curve next to the athlete's best over the 90 days ending on its date. Each row: "
+            "seconds, this_workout_w, best_90d_w, modeled_w, best_90d_wkg, best_title/best_date (the session that "
+            "set the best). detail=summary returns 12 key durations (1s to 2h); detail=full returns every duration "
+            "(~120 rows). this_workout_w is null for durations longer than the workout; chart_unavailable=true means "
+            "the workout's own curve could not be fetched. Empty rows with has_data=false when there is no power data."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "workout_id": {"type": "string"},
+                "detail": {"type": "string", "enum": ["summary", "full"], "default": "summary"},
+            },
+            "required": ["workout_id"],
+        },
+    ),
+    Tool(
+        name="tp_get_workout_time_in_zones",
+        description=(
+            "Get time in each zone for one completed workout on one channel (heart_rate, power, speed or pace): "
+            "total_seconds, threshold, unit and zones with label, minimum, maximum (can be null for the top zone) "
+            "and seconds. For time in zones over a period use tp_get_report."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "workout_id": {"type": "string"},
+                "channel": {"type": "string", "enum": ["heart_rate", "power", "speed", "pace"]},
+            },
+            "required": ["workout_id", "channel"],
+        },
+    ),
+    Tool(
+        name="tp_get_workout_category",
+        description=(
+            "Get TrainingPeaks' training category for one workout (for example Anaerobic Capacity or Tempo): "
+            "primary and optional secondary category with zone count and zone indexes. categorized is false when "
+            "the workout has no power data."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"workout_id": {"type": "string"}},
+            "required": ["workout_id"],
+        },
+    ),
+    Tool(
+        name="tp_get_workout_map",
+        description=(
+            "Get the GPS track of one workout as points (time, distance, lat, lon) plus bounds. Points are thinned "
+            "evenly by index to max_points (default 500, first and last kept; 0 = all points, otherwise 2..20000). "
+            "has_gps is false with no points for workouts without GPS."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "workout_id": {"type": "string"},
+                "max_points": {"type": "integer", "default": 500, "description": "0 = no thinning, else 2..20000"},
+            },
+            "required": ["workout_id"],
+        },
+    ),
     # --- Fitness & Summary ---
     Tool(
         name="tp_get_fitness",
@@ -623,6 +706,36 @@ TOOLS = [
                 "end_date": {"type": "string", "description": "YYYY-MM-DD"},
             },
             "required": [],
+        },
+    ),
+    Tool(
+        name="tp_get_report",
+        description=(
+            "Get a TrainingPeaks report over a date range (max 366 days), data as TrainingPeaks returns it. "
+            "report: power_profile (best power by duration; default workout types bike+MTB), mean_max_bests "
+            "(best efforts per duration; metric heart_rate/power/speed/pace required; empty rows dropped), "
+            "time_in_zones and time_in_zones_by_week (metric heart_rate/power/speed required; zones_minutes lists "
+            "minutes per zone with trailing empty zones dropped), fitness_history (weekly totals and peaks; metric "
+            "heart_rate/speed required), fitness_summary (planned vs actual summary). workout_type_ids filters by "
+            "sport (see tp_get_workout_types); grouping applies to power_profile and fitness_history."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "report": {
+                    "type": "string",
+                    "enum": [
+                        "power_profile", "mean_max_bests", "time_in_zones",
+                        "time_in_zones_by_week", "fitness_history", "fitness_summary",
+                    ],
+                },
+                "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+                "end_date": {"type": "string", "description": "YYYY-MM-DD"},
+                "metric": {"type": "string", "enum": ["heart_rate", "power", "speed", "pace"]},
+                "workout_type_ids": {"type": "array", "items": {"type": "integer"}},
+                "grouping": {"type": "integer", "default": 0},
+            },
+            "required": ["report", "start_date", "end_date"],
         },
     ),
     Tool(
@@ -2104,6 +2217,24 @@ async def _h_get_peaks(args):
 @_handler("tp_analyze_workout")
 async def _h_analyze(args): return await tp_analyze_workout(workout_id=args["workout_id"])
 
+@_handler("tp_get_power_model")
+async def _h_power_model(args): return await tp_get_power_model(workout_id=args["workout_id"])
+
+@_handler("tp_get_power_curve")
+async def _h_power_curve(args):
+    return await tp_get_power_curve(workout_id=args["workout_id"], detail=args.get("detail", "summary"))
+
+@_handler("tp_get_workout_time_in_zones")
+async def _h_workout_tiz(args):
+    return await tp_get_workout_time_in_zones(workout_id=args["workout_id"], channel=args["channel"])
+
+@_handler("tp_get_workout_category")
+async def _h_workout_category(args): return await tp_get_workout_category(workout_id=args["workout_id"])
+
+@_handler("tp_get_workout_map")
+async def _h_workout_map(args):
+    return await tp_get_workout_map(workout_id=args["workout_id"], max_points=args.get("max_points", 500))
+
 # --- Structured strength / gym ---
 @_handler("tp_search_exercises")
 async def _h_search_exercises(args):
@@ -2218,6 +2349,14 @@ async def _h_get_fitness(args):
     return await tp_get_fitness(
         days=args.get("days", 90), start_date=args.get("start_date"),
         end_date=args.get("end_date"),
+    )
+
+@_handler("tp_get_report")
+async def _h_get_report(args):
+    return await tp_get_report(
+        report=args["report"], start_date=args["start_date"], end_date=args["end_date"],
+        metric=args.get("metric"), workout_type_ids=args.get("workout_type_ids"),
+        grouping=args.get("grouping", 0),
     )
 
 @_handler("tp_get_weekly_summary")

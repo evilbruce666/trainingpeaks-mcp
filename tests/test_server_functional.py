@@ -141,7 +141,17 @@ class TestListTools:
             "tp_apply_training_plan",
         }
         assert v2_tools.issubset(names)
-        assert len(names) == len(core_tools) + len(v2_tools)
+        # analysis-service and report read tools
+        insight_tools = {
+            "tp_get_power_model",
+            "tp_get_power_curve",
+            "tp_get_workout_time_in_zones",
+            "tp_get_workout_category",
+            "tp_get_workout_map",
+            "tp_get_report",
+        }
+        assert insight_tools.issubset(names)
+        assert len(names) == len(core_tools) + len(v2_tools) + len(insight_tools)
 
     @pytest.mark.asyncio
     async def test_create_workout_schema_includes_new_fields(self):

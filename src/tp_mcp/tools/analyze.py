@@ -133,17 +133,20 @@ async def _post_analysis(
     path: str,
     headers: dict[str, str],
     workout_id: int,
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """POST ``{"workoutId": workout_id}`` to a v2 analysis endpoint.
+    extra_body: dict[str, Any] | None = None,
+) -> tuple[Any, dict[str, Any] | None]:
+    """POST ``{"workoutId": workout_id, **extra_body}`` to an analysis endpoint.
 
     Returns:
-        ``(body, None)`` on success, or ``(None, error_envelope)``.
+        ``(body, None)`` on success, or ``(None, error_envelope)``. The body is
+        whatever JSON the endpoint returned (a dict for most endpoints, a list
+        for ``/analyze/map``).
     """
     try:
         response = await http_client.post(
             f"{ANALYSIS_API_BASE}{path}",
             headers=headers,
-            json={"workoutId": workout_id},
+            json={"workoutId": workout_id, **(extra_body or {})},
         )
     except httpx.TimeoutException:
         return None, {
@@ -287,6 +290,90 @@ def _stop_timestamp(start_iso: str | None, elapsed_seconds: Any) -> str | None:
     return (start_dt + timedelta(seconds=float(elapsed_seconds))).isoformat()
 
 
+def dict_rows(value: Any) -> list[dict[str, Any]]:
+    """The dict items of a JSON list, or [] when the value is not a list.
+
+    Every analysis endpoint returns its rows as a list of objects; anything else
+    (number, bool, string, null) is a malformed body and must read as «no rows»,
+    not raise out of the tool (review 2026-11-29: four separate ``x or []`` loops
+    each broke on a non-list)."""
+    return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+
+def validation_error(exc: Exception) -> dict[str, Any]:
+    """Build a VALIDATION_ERROR envelope from a pydantic/ValueError exception."""
+    msg = format_validation_error(exc) if isinstance(exc, ValidationError) else str(exc)
+    return {"isError": True, "error_code": "VALIDATION_ERROR", "message": msg}
+
+
+async def _analysis_headers(client: TPClient) -> tuple[dict[str, str] | None, dict[str, Any] | None]:
+    """Resolve the Bearer headers for the analysis API (different domain from the main API).
+
+    Returns:
+        ``(headers, None)`` on success, or ``(None, error_envelope)``.
+    """
+    athlete_id = await client.ensure_athlete_id()
+    if not athlete_id:
+        return None, {
+            "isError": True,
+            "error_code": "AUTH_INVALID",
+            "message": "Could not get athlete ID. Re-authenticate.",
+        }
+
+    # Ensure we have a valid token (athlete_id may have come from cache
+    # without triggering token exchange)
+    token_result = await client._ensure_access_token()
+    if not token_result.success:
+        return None, {
+            "isError": True,
+            "error_code": "AUTH_INVALID",
+            "message": token_result.message or "Failed to obtain access token.",
+        }
+
+    access_token = client._token_cache.access_token
+    if not access_token:
+        return None, {
+            "isError": True,
+            "error_code": "AUTH_INVALID",
+            "message": "No access token available. Re-authenticate.",
+        }
+
+    return {
+        "Authorization": f"Bearer {access_token}",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Content-Type": "application/json",
+        "Origin": "https://app.trainingpeaks.com",
+        "Referer": "https://app.trainingpeaks.com/",
+    }, None
+
+
+async def run_analysis_calls(
+    workout_id: int,
+    calls: list[tuple[str, dict[str, Any] | None, bool]],
+) -> tuple[list[Any] | None, dict[str, Any] | None]:
+    """Authenticate once, then POST each ``(path, extra_body, required)`` call in order.
+
+    A failed *required* call (and any auth failure) aborts with its error
+    envelope. A failed optional call yields ``None`` in its slot, so the tool can
+    degrade instead of failing.
+
+    Returns:
+        ``(bodies, None)`` — one body per call — or ``(None, error_envelope)``.
+    """
+    async with TPClient() as client:
+        headers, auth_err = await _analysis_headers(client)
+        if headers is None:
+            return None, auth_err
+        bodies: list[Any] = []
+        async with httpx.AsyncClient(timeout=ANALYSIS_TIMEOUT) as http_client:
+            for path, extra_body, required in calls:
+                body, err = await _post_analysis(http_client, path, headers, workout_id, extra_body)
+                if err and required:
+                    return None, err
+                bodies.append(None if err else body)
+    return bodies, None
+
+
 async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
     """Get detailed workout analysis including metrics, zones, and lap data.
 
@@ -301,50 +388,13 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
     try:
         validated = WorkoutIdInput(workout_id=workout_id)
     except (ValidationError, ValueError) as e:
-        msg = format_validation_error(e) if isinstance(e, ValidationError) else str(e)
-        return {
-            "isError": True,
-            "error_code": "VALIDATION_ERROR",
-            "message": msg,
-        }
+        return validation_error(e)
     wid = validated.workout_id
 
     async with TPClient() as client:
-        athlete_id = await client.ensure_athlete_id()
-        if not athlete_id:
-            return {
-                "isError": True,
-                "error_code": "AUTH_INVALID",
-                "message": "Could not get athlete ID. Re-authenticate.",
-            }
-
-        # Ensure we have a valid token (athlete_id may have come from cache
-        # without triggering token exchange)
-        token_result = await client._ensure_access_token()
-        if not token_result.success:
-            return {
-                "isError": True,
-                "error_code": "AUTH_INVALID",
-                "message": token_result.message or "Failed to obtain access token.",
-            }
-
-        access_token = client._token_cache.access_token
-        if not access_token:
-            return {
-                "isError": True,
-                "error_code": "AUTH_INVALID",
-                "message": "No access token available. Re-authenticate.",
-            }
-
-        # Analysis API is on a different domain than the main TP API,
-        # so we make direct httpx calls with the Bearer token.
-        headers = {
-            "Authorization": f"Bearer {access_token}",
-            "Accept": "application/json, text/javascript, */*; q=0.01",
-            "Content-Type": "application/json",
-            "Origin": "https://app.trainingpeaks.com",
-            "Referer": "https://app.trainingpeaks.com/",
-        }
+        headers, auth_err = await _analysis_headers(client)
+        if auth_err or headers is None:
+            return auth_err or {}
 
         async with httpx.AsyncClient(timeout=ANALYSIS_TIMEOUT) as http_client:
             summary, err = await _post_analysis(http_client, _SUMMARY_PATH, headers, wid)
@@ -410,6 +460,8 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
         if isinstance(meta, dict)
     ]
     lap_data = (laps or {}).get("data") or []
+    lap_sources = (laps or {}).get("lapSources")
+    lap_detection = (laps or {}).get("lapDetectionState")
 
     raw_data: dict[str, Any] = {
         "workoutId": wid,
@@ -455,7 +507,7 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
         for ch in analysis.data_elements
     ]
 
-    return {
+    result: dict[str, Any] = {
         "workoutId": analysis.workout_id,
         "startTimestamp": analysis.start_timestamp,
         "stopTimestamp": analysis.stop_timestamp,
@@ -466,3 +518,10 @@ async def tp_analyze_workout(workout_id: str) -> dict[str, Any]:
         "time_series_points": len(analysis.data),
         "data_file": data_file,
     }
+    # Where the laps came from (Device / DetectedPowerInterval / ...) and which
+    # detectors fired. Only present when the laps endpoint sent them.
+    if lap_sources is not None:
+        result["lap_sources"] = lap_sources
+    if lap_detection is not None:
+        result["lap_detection"] = lap_detection
+    return result

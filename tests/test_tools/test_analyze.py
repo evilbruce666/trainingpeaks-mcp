@@ -541,3 +541,83 @@ def test_stitched_distance_never_drops_at_a_paused_window_start():
     rows = _stitch_windows([first, second])
     assert [r["Distance"] for r in rows] == [1.8, 1.8, 1.8, 1.88]
     assert second[1]["Distance"] == 0          # source rows are not mutated
+
+
+class TestAnalyzeLapMetadata:
+    """lap_sources / lap_detection come from the laps response and are additive."""
+
+    async def _run(self, laps_body, status_laps=200):
+        mock_client = _mock_tp_client()
+        with patch("tp_mcp.tools.analyze.TPClient") as mock_tp:
+            mock_tp.return_value.__aenter__.return_value = mock_client
+            with patch("tp_mcp.tools.analyze.httpx.AsyncClient") as mock_httpx:
+                def _resp(status, body):
+                    m = MagicMock()
+                    m.status_code = status
+                    m.json.return_value = body
+                    return m
+
+                http = AsyncMock()
+                http.post.side_effect = [
+                    _resp(200, _sample_summary_response()),
+                    _resp(200, _sample_charts_response()),
+                    _resp(status_laps, laps_body),
+                ]
+                mock_httpx.return_value.__aenter__.return_value = http
+                return await tp_analyze_workout("3553733903")
+
+    @pytest.mark.asyncio
+    async def test_new_keys_present(self):
+        laps = _sample_laps_response()
+        laps["lapSources"] = {"Device": 11, "DetectedPowerInterval": 4}
+        laps["lapDetectionState"] = {
+            "powerIntervalsDetected": True, "climbsDetected": False, "paceIntervalsDetected": False,
+        }
+        result = await self._run(laps)
+        assert result["lap_sources"] == {"Device": 11, "DetectedPowerInterval": 4}
+        assert result["lap_detection"] == {
+            "powerIntervalsDetected": True, "climbsDetected": False, "paceIntervalsDetected": False,
+        }
+        # existing keys unchanged
+        assert set(result) == {
+            "workoutId", "startTimestamp", "stopTimestamp", "totals", "dataChannels", "lapData",
+            "lapColumns", "time_series_points", "data_file", "lap_sources", "lap_detection",
+        }
+        assert result["lapData"][0]["Name"] == "Lap 1"
+        # the saved file is not changed by the new keys
+        saved = json.loads(Path(result["data_file"]).read_text())
+        assert "lap_sources" not in saved and "lap_detection" not in saved
+        assert set(saved) == {
+            "workoutId", "startTimestamp", "stopTimestamp", "totals", "dataElements", "data",
+            "lapData", "lapColumns",
+        }
+
+    @pytest.mark.asyncio
+    async def test_keys_absent_when_not_sent(self):
+        laps = _sample_laps_response()
+        del laps["lapSources"], laps["lapDetectionState"]
+        result = await self._run(laps)
+        assert "lap_sources" not in result and "lap_detection" not in result
+
+    @pytest.mark.asyncio
+    async def test_keys_absent_when_laps_404(self):
+        result = await self._run(None, status_laps=404)
+        assert "lap_sources" not in result and "lap_detection" not in result
+        assert result["lapData"] == []
+
+
+class TestPostAnalysisExtraBody:
+    @pytest.mark.asyncio
+    async def test_extra_body_merged_and_list_response_ok(self):
+        from tp_mcp.tools.analyze import _post_analysis
+
+        http = AsyncMock()
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = [{"lat": 1.0}]
+        http.post.return_value = response
+        body, err = await _post_analysis(http, "/x", {"h": "v"}, 5, {"element": "Power"})
+        assert err is None and body == [{"lat": 1.0}]
+        assert http.post.call_args.kwargs["json"] == {"workoutId": 5, "element": "Power"}
+        await _post_analysis(http, "/x", {}, 5)
+        assert http.post.call_args.kwargs["json"] == {"workoutId": 5}

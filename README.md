@@ -52,6 +52,12 @@ Ask your AI assistant things like:
 |------|-------------|
 | `tp_analyze_workout` | Detailed analysis with time-series data, zones, and laps |
 | `tp_get_peaks` | Power PRs (5s-90min) and running PRs (400m-marathon) |
+| `tp_get_power_model` | Modeled FTP (mFTP), FRC, Pmax and time to exhaustion for a workout (90-day model; running power for runs) |
+| `tp_get_power_curve` | A workout's power curve vs the 90-day best per duration (`summary` or `full`) |
+| `tp_get_workout_time_in_zones` | Time in each heart-rate / power / speed / pace zone for one workout |
+| `tp_get_workout_category` | TrainingPeaks training category of a workout (primary / secondary) |
+| `tp_get_workout_map` | GPS track of a workout (thinned to `max_points`) with bounds |
+| `tp_get_report` | Reports over a date range (max 366 days): power profile, mean-max bests, time in zones (total / by week), fitness history, fitness summary |
 | `tp_get_workout_prs` | PRs set during a specific session |
 | `tp_get_fitness` | CTL, ATL, and TSB trend (fitness, fatigue, form) |
 | `tp_get_weekly_summary` | Combined workouts + fitness for a week with totals |
