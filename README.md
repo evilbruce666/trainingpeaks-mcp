@@ -1,8 +1,30 @@
 # TrainingPeaks MCP Server
 
-<a href="https://glama.ai/mcp/servers/@JamsusMaximus/TrainingPeaks-MCP">
-  <img width="380" height="200" src="https://glama.ai/mcp/servers/@JamsusMaximus/TrainingPeaks-MCP/badge" alt="TrainingPeaks MCP server" />
-</a>
+> **This is a fork** of [JamsusMaximus/trainingpeaks-mcp](https://github.com/JamsusMaximus/trainingpeaks-mcp)
+> by James, who wrote the original server. Upstream's last change was v3.2.0 on 3 August 2026.
+> This fork builds on that release with the fixes and tools listed below. Everything else in this README
+> describes the original server and still applies. Upstream is welcome to take any of these changes back.
+
+## Changes in this fork
+
+Compared with upstream v3.2.0. This list covers capabilities only; see `git log` for individual fixes.
+
+- **Workout analysis**: full-resolution time series (charts are fetched in windows), plus power model,
+  power curve, time in zones, workout category, route map, metric insights, and summary, nutrition and
+  dashboard reports (`tp_get_report`).
+- **Strength**: Strength Builder templates in workout-library folders (create, read, update, copy,
+  schedule, save a workout as a template) and the athlete's own exercises.
+- **Workouts**: `tp_recalc_tss` (recalculate TSS by heart rate), max HR in workout metrics, list-level
+  fields and optional comments in `tp_get_workouts`, planned workouts from distance alone, Day Off
+  without a duration.
+- **Library**: delete a single template; distance on library items.
+- **Events**: write an official race result (time, splits, places) with `tp_update_event`.
+- **Metrics**: `tp_log_metrics` edits an existing record instead of adding a duplicate.
+- **Groups**: `tp_move_athletes_between_groups`.
+- **Safety and reliability**: `tp_update_hr_zones` refuses to overwrite missing zones with defaults;
+  authentication survives an empty token response; the coach roster refreshes when an athlete is
+  unknown; distance-based structures render correctly in TP; saved time series are capped at 1 GB.
+- **Dependencies**: refreshed lock file, which clears the open security advisories.
 
 Connect TrainingPeaks to Claude and other AI assistants via the Model Context Protocol (MCP). Query workouts, build structured intervals, manage your calendar, track fitness trends, and control your training through natural conversation.
 
@@ -23,7 +45,7 @@ Ask your AI assistant things like:
 - "Set my FTP to 310 and update my power zones"
 - "Add a calendar note for next Monday: rest day, travel"
 
-## Tools (101)
+## Tools (108)
 
 ### Workouts
 | Tool | Description |
@@ -231,7 +253,7 @@ out. The tools' text output is unaffected either way.)*
 If you have [Claude Code](https://claude.ai/code), paste this prompt:
 
 ```
-Set up the TrainingPeaks MCP server from https://github.com/JamsusMaximus/trainingpeaks-mcp - clone it, create a venv, install it, then walk me through getting my TrainingPeaks cookie from my browser and run tp-mcp auth. Finally, add it to my Claude Desktop config.
+Set up the TrainingPeaks MCP server from https://github.com/evilbruce666/trainingpeaks-mcp - clone it, create a venv, install it, then walk me through getting my TrainingPeaks cookie from my browser and run tp-mcp auth. Finally, add it to my Claude Desktop config.
 ```
 
 Claude will handle the installation and guide you through authentication step-by-step.
@@ -241,7 +263,7 @@ Claude will handle the installation and guide you through authentication step-by
 #### Step 1: Install
 
 ```bash
-git clone https://github.com/JamsusMaximus/trainingpeaks-mcp.git
+git clone https://github.com/evilbruce666/trainingpeaks-mcp.git
 cd trainingpeaks-mcp
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
@@ -512,4 +534,4 @@ a tool is misclassified, and the README tool tables above should gain a row.
 
 ## Licence
 
-MIT
+MIT. The original server is © 2026 James; see [LICENSE](LICENSE). Changes in this fork are released under the same licence.
