@@ -341,6 +341,10 @@ def parse_structure_input(structure_input: dict[str, Any] | str) -> SimpleWorkou
     else:
         data = structure_input
 
+    # A bare list of steps is a common caller shape (upstream PR #210): wrap it.
+    if isinstance(data, list):
+        data = {"steps": data}
+
     return SimpleWorkoutStructure.model_validate(data)
 
 

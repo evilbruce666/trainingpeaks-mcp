@@ -342,6 +342,12 @@ class TestParseStructureInput:
         parsed = parse_structure_input(json.dumps(data))
         assert len(parsed.steps) == 1
 
+    def test_parse_bare_list_of_steps(self):
+        steps = [{"name": "Main", "duration_seconds": 1200, "intensity_min": 80,
+                  "intensity_max": 90, "intensityClass": "active"}]
+        assert len(parse_structure_input(steps).steps) == 1
+        assert len(parse_structure_input(json.dumps(steps)).steps) == 1
+
     def test_parse_repetition_block(self):
         data = {
             "steps": [
